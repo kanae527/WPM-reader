@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>閱讀速度測量</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;600&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1208;
+    --paper: #f5f0e8;
+    --paper2: #ede8db;
+    --accent: #c0392b;
+    --accent2: #e74c3c;
+    --muted: #7a6f5f;
+    --border: #c8bfae;
+    --success: #2c7a4b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Noto Serif TC', serif;
+    min-height: 100vh;
+    padding: 40px 20px;
+    background-image:
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 27px,
+        rgba(0,0,0,0.04) 27px,
+        rgba(0,0,0,0.04) 28px
+      );
+  }
+
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 48px;
+    position: relative;
+  }
+
+  header::after {
+    content: '';
+    display: block;
+    width: 60px;
+    height: 2px;
+    background: var(--accent);
+    margin: 16px auto 0;
+  }
+
+  h1 {
+    font-size: clamp(1.6rem, 4vw, 2.4rem);
+    font-weight: 300;
+    letter-spacing: 0.15em;
+    color: var(--ink);
+  }
+
+  h1 span {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .subtitle {
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    margin-top: 6px;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* STEP INDICATOR */
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-bottom: 36px;
+    justify-content: center;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.05em;
+    transition: color 0.3s;
+  }
+
+  .step.active { color: var(--ink); }
+  .step.done { color: var(--success); }
+
+  .step-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.7rem;
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+
+  .step.active .step-num {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+
+  .step.done .step-num {
+    background: var(--success);
+    border-color: var(--success);
+    color: white;
+  }
+
+  .step-divider {
+    width: 32px;
+    height: 1px;
+    background: var(--border);
+    margin: 0 4px;
+    flex-shrink: 0;
+  }
+
+  /* PANELS */
+  .panel {
+    background: rgba(255,255,255,0.55);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 28px 32px;
+    margin-bottom: 20px;
+    display: none;
+    animation: fadeIn 0.4s ease;
+  }
+
+  .panel.visible { display: block; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .panel-label {
+    font-size: 0.68rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.18em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 180px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    background: var(--paper2);
+    color: var(--ink);
+    font-family: 'Noto Serif TC', serif;
+    font-size: 1rem;
+    line-height: 1.8;
+    padding: 16px;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  textarea:focus { border-color: var(--accent); }
+  textarea::placeholder { color: var(--muted); font-size: 0.9rem; }
+
+  .word-count-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+  }
+
+  #wordCountDisplay {
+    font-size: 1rem;
+    color: var(--ink);
+    font-weight: 400;
+  }
+
+  #wordCountDisplay span {
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-left: 2px;
+  }
+
+  /* READ PANEL */
+  #readPanel {
+    text-align: center;
+  }
+
+  .read-text-box {
+    background: var(--paper2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 24px 28px;
+    font-size: 1.05rem;
+    line-height: 2;
+    text-align: left;
+    margin-bottom: 28px;
+    max-height: 280px;
+    overflow-y: auto;
+    user-select: none;
+  }
+
+  /* TIMER */
+  .timer-display {
+    font-family: 'DM Mono', monospace;
+    font-size: 3.5rem;
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    margin: 20px 0;
+    line-height: 1;
+  }
+
+  .timer-display.running { color: var(--accent); }
+  .timer-display.done { color: var(--success); }
+
+  .timer-label {
+    font-size: 0.68rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  /* BUTTONS */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 28px;
+    border: none;
+    border-radius: 2px;
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    outline: none;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: white;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent2);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(192,57,43,0.3);
+  }
+
+  .btn-primary:disabled {
+    background: var(--border);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover {
+    background: var(--paper2);
+    color: var(--ink);
+  }
+
+  .btn-stop {
+    background: var(--success);
+    color: white;
+  }
+
+  .btn-stop:hover {
+    background: #236b3f;
+    transform: translateY(-1px);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  /* RESULT PANEL */
+  .result-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin: 20px 0;
+  }
+
+  .result-card {
+    background: var(--paper2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 16px 12px;
+    text-align: center;
+  }
+
+  .result-card .val {
+    font-family: 'DM Mono', monospace;
+    font-size: 2rem;
+    font-weight: 400;
+    color: var(--ink);
+    line-height: 1;
+  }
+
+  .result-card .val.highlight {
+    font-size: 2.4rem;
+    color: var(--accent);
+  }
+
+  .result-card .unit {
+    font-size: 0.65rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  .result-card .lbl {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  /* WPM BAR */
+  .wpm-bar-wrap {
+    margin: 20px 0 12px;
+  }
+
+  .wpm-bar-track {
+    height: 6px;
+    background: var(--paper2);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .wpm-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #e67e22);
+    border-radius: 99px;
+    transition: width 1s ease;
+    width: 0%;
+  }
+
+  .wpm-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.6rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .level-badge {
+    display: inline-block;
+    padding: 4px 14px;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.12em;
+    border-radius: 2px;
+    margin-top: 8px;
+  }
+
+  footer {
+    text-align: center;
+    margin-top: 48px;
+    font-size: 0.68rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--border);
+    letter-spacing: 0.12em;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>閱讀<span>速度</span>測量</h1>
+    <div class="subtitle">MANDARIN READING SPEED · WPM CALCULATOR</div>
+  </header>
+
+  <!-- STEPS -->
+  <div class="steps">
+    <div class="step active" id="s1">
+      <div class="step-num">1</div>
+      <span>貼上文章</span>
+    </div>
+    <div class="step-divider"></div>
+    <div class="step" id="s2">
+      <div class="step-num">2</div>
+      <span>開始閱讀</span>
+    </div>
+    <div class="step-divider"></div>
+    <div class="step" id="s3">
+      <div class="step-num">3</div>
+      <span>查看結果</span>
+    </div>
+  </div>
+
+  <!-- PANEL 1: INPUT -->
+  <div class="panel visible" id="inputPanel">
+    <div class="panel-label">第一步 — 貼上台灣華語文章</div>
+    <textarea id="textInput" placeholder="請在此貼上要閱讀的中文文章…&#10;&#10;例：台灣是一個多元文化的社會，擁有豐富的歷史傳統與現代創新精神。"></textarea>
+    <div class="word-count-bar">
+      <span>字數：<span id="wordCountDisplay">0 <span>字</span></span></span>
+      <span id="countMethod" style="font-size:0.65rem;"></span>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="goReadBtn" disabled onclick="goToRead()">
+        ▶ 開始測量
+      </button>
+    </div>
+  </div>
+
+  <!-- PANEL 2: READ + TIMER -->
+  <div class="panel" id="readPanel">
+    <div class="panel-label">第二步 — 閱讀完畢後按「停止」</div>
+    <div class="read-text-box" id="displayText"></div>
+    <div class="timer-label">經過時間</div>
+    <div class="timer-display" id="timerDisplay">00:00.0</div>
+    <div class="btn-row">
+      <button class="btn btn-stop" id="stopBtn" onclick="stopTimer()" style="display:none;">
+        ■ 讀完了
+      </button>
+      <button class="btn btn-primary" id="startBtn" onclick="startTimer()">
+        ▶ 開始計時
+      </button>
+      <button class="btn btn-secondary" onclick="backToInput()">← 返回</button>
+    </div>
+  </div>
+
+  <!-- PANEL 3: RESULT -->
+  <div class="panel" id="resultPanel">
+    <div class="panel-label">第三步 — 閱讀速度結果</div>
+
+    <div class="result-grid">
+      <div class="result-card">
+        <div class="val" id="resWords">—</div>
+        <div class="unit">字</div>
+        <div class="lbl">總字數</div>
+      </div>
+      <div class="result-card">
+        <div class="val" id="resTime">—</div>
+        <div class="unit">秒</div>
+        <div class="lbl">閱讀時間</div>
+      </div>
+      <div class="result-card">
+        <div class="val highlight" id="resWPM">—</div>
+        <div class="unit">字／分鐘</div>
+        <div class="lbl">閱讀速度 WPM</div>
+      </div>
+    </div>
+
+    <div class="wpm-bar-wrap">
+      <div class="wpm-bar-track"><div class="wpm-bar-fill" id="wpmBar"></div></div>
+      <div class="wpm-scale">
+        <span>0</span><span>200</span><span>400</span><span>600</span><span>800+</span>
+      </div>
+    </div>
+
+    <div style="text-align:center;">
+      <div class="level-badge" id="levelBadge"></div>
+    </div>
+
+    <div class="btn-row" style="margin-top:24px;">
+      <button class="btn btn-primary" onclick="resetAll()">↺ もう一度測る</button>
+      <button class="btn btn-secondary" onclick="backToRead()">← 再測時間</button>
+    </div>
+  </div>
+
+  <footer>READING SPEED CALCULATOR · TAIWAN MANDARIN</footer>
+</div>
+
+<script>
+  let timerInterval = null;
+  let startTime = null;
+  let elapsedMs = 0;
+  let wordCount = 0;
+  let rawText = '';
+
+  // Count characters (Chinese + non-whitespace)
+  function countWords(text) {
+    // Remove whitespace and count all characters
+    const cleaned = text.replace(/\s+/g, '');
+    return cleaned.length;
+  }
+
+  // Live count
+  document.getElementById('textInput').addEventListener('input', function() {
+    rawText = this.value.trim();
+    wordCount = countWords(rawText);
+    document.getElementById('wordCountDisplay').innerHTML = wordCount + ' <span>字</span>';
+    document.getElementById('goReadBtn').disabled = wordCount < 10;
+  });
+
+  function setStep(n) {
+    [1,2,3].forEach(i => {
+      const el = document.getElementById('s' + i);
+      el.className = 'step' + (i < n ? ' done' : i === n ? ' active' : '');
+    });
+  }
+
+  function showPanel(id) {
+    ['inputPanel','readPanel','resultPanel'].forEach(p => {
+      const el = document.getElementById(p);
+      el.classList.remove('visible');
+    });
+    document.getElementById(id).classList.add('visible');
+  }
+
+  function goToRead() {
+    rawText = document.getElementById('textInput').value.trim();
+    wordCount = countWords(rawText);
+    document.getElementById('displayText').textContent = rawText;
+    resetTimerDisplay();
+    showPanel('readPanel');
+    setStep(2);
+    document.getElementById('startBtn').style.display = 'inline-flex';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.getElementById('timerDisplay').className = 'timer-display';
+  }
+
+  function backToInput() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    showPanel('inputPanel');
+    setStep(1);
+  }
+
+  function backToRead() {
+    showPanel('readPanel');
+    setStep(2);
+    resetTimerDisplay();
+    document.getElementById('startBtn').style.display = 'inline-flex';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.getElementById('timerDisplay').className = 'timer-display';
+  }
+
+  function resetTimerDisplay() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    elapsedMs = 0;
+    document.getElementById('timerDisplay').textContent = '00:00.0';
+  }
+
+  function startTimer() {
+    startTime = performance.now();
+    timerInterval = setInterval(tick, 100);
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'inline-flex';
+    document.getElementById('timerDisplay').className = 'timer-display running';
+  }
+
+  function tick() {
+    elapsedMs = performance.now() - startTime;
+    document.getElementById('timerDisplay').textContent = formatTime(elapsedMs);
+  }
+
+  function stopTimer() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    elapsedMs = performance.now() - startTime;
+    document.getElementById('timerDisplay').textContent = formatTime(elapsedMs);
+    document.getElementById('timerDisplay').className = 'timer-display done';
+    showResults();
+  }
+
+  function formatTime(ms) {
+    const totalSec = ms / 1000;
+    const min = Math.floor(totalSec / 60);
+    const sec = Math.floor(totalSec % 60);
+    const tenth = Math.floor((ms % 1000) / 100);
+    return String(min).padStart(2,'0') + ':' + String(sec).padStart(2,'0') + '.' + tenth;
+  }
+
+  function showResults() {
+    const seconds = elapsedMs / 1000;
+    const wpm = Math.round((wordCount / seconds) * 60);
+
+    document.getElementById('resWords').textContent = wordCount;
+    document.getElementById('resTime').textContent = seconds.toFixed(1);
+    document.getElementById('resWPM').textContent = wpm;
+
+    // Bar: max 800
+    const pct = Math.min(wpm / 800 * 100, 100);
+    setTimeout(() => {
+      document.getElementById('wpmBar').style.width = pct + '%';
+    }, 100);
+
+    // Level
+    const badge = document.getElementById('levelBadge');
+    let label, bg, color;
+    if (wpm < 200) {
+      label = '初學者 BEGINNER'; bg = '#e8dfd0'; color = '#7a6f5f';
+    } else if (wpm < 350) {
+      label = '一般讀者 AVERAGE'; bg = '#dde8e2'; color = '#2c7a4b';
+    } else if (wpm < 500) {
+      label = '熟練讀者 PROFICIENT'; bg = '#d8e4f0'; color = '#1a5276';
+    } else if (wpm < 650) {
+      label = '快速讀者 FAST'; bg = '#f0e6d3'; color = '#935116';
+    } else {
+      label = '超速讀者 SPEED READER'; bg = '#f5d5d2'; color = '#c0392b';
+    }
+    badge.textContent = label;
+    badge.style.background = bg;
+    badge.style.color = color;
+
+    showPanel('resultPanel');
+    setStep(3);
+  }
+
+  function resetAll() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    elapsedMs = 0;
+    wordCount = 0;
+    rawText = '';
+    document.getElementById('textInput').value = '';
+    document.getElementById('wordCountDisplay').innerHTML = '0 <span>字</span>';
+    document.getElementById('goReadBtn').disabled = true;
+    document.getElementById('wpmBar').style.width = '0%';
+    showPanel('inputPanel');
+    setStep(1);
+  }
+</script>
+</body>
+</html>
